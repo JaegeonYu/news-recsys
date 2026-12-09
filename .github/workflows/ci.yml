@@ -27,3 +27,32 @@ jobs:
             [ -d "$d" ] || continue
             [ -f "${d}quiz.md" ] && [ -f "${d}key.enc" ] || { echo "${d}에 quiz.md와 key.enc가 모두 있어야 합니다"; exit 1; }
           done
+
+      - name: 개발 환경 기동 (PostgreSQL, Redis)
+        run: docker compose up -d --wait db redis
+
+      - name: 스키마 마이그레이션
+        run: docker compose run --rm migrate
+
+      - name: 마이그레이션 재실행이 아무것도 바꾸지 않는지 확인
+        run: docker compose run --rm migrate | tee migrate2.log && grep -q "Schema \"public\" is up to date" migrate2.log
+
+      - name: 스키마 확인
+        run: |
+          set -e
+          q() { docker compose exec -T db psql -U recsys -d recsys -v ON_ERROR_STOP=1 -tAc "$1"; }
+          [ "$(q "select count(*) from pg_extension where extname = 'vector'")" = "1" ]
+          [ "$(q "select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('sources', 'articles')")" = "2" ]
+          q "insert into sources (type, name, url) values ('hn', 'Hacker News', 'https://hacker-news.firebaseio.com/v0')"
+          for i in 1 2; do
+            q "insert into articles (source_id, url, url_hash, title) values (1, 'https://example.com/a', repeat('a', 64), 'A') on conflict (url_hash) do nothing"
+          done
+          [ "$(q "select count(*) from articles")" = "1" ] || { echo "같은 url_hash가 두 번 저장되었습니다"; exit 1; }
+          if q "insert into sources (type, name, url) values ('web', 'x', 'https://x')" 2>/dev/null; then
+            echo "허용되지 않은 출처 type이 저장되었습니다"; exit 1
+          fi
+          echo "스키마 확인 완료"
+
+      - name: 실패 시 로그
+        if: failure()
+        run: docker compose logs --no-color

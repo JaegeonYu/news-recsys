@@ -1,0 +1,55 @@
+name: news-recsys
+
+# 개발 환경: PostgreSQL(+pgvector), Redis, 스키마 마이그레이션(Flyway)
+#   docker compose up -d --wait db redis
+#   docker compose run --rm migrate
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-recsys}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-recsys}
+      POSTGRES_DB: ${POSTGRES_DB:-recsys}
+    # 127.0.0.1에만 열어서 같은 PC에서만 접속 가능하게 한다
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 스키마는 db/migration의 SQL로만 바꾼다. 한 번 실행하고 끝나는 컨테이너.
+  migrate:
+    image: flyway/flyway:10
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./db/migration:/flyway/sql:ro
+    command:
+      - -url=jdbc:postgresql://db:5432/${POSTGRES_DB:-recsys}
+      - -user=${POSTGRES_USER:-recsys}
+      - -password=${POSTGRES_PASSWORD:-recsys}
+      - -connectRetries=10
+      - migrate
+    restart: "no"
+
+volumes:
+  db-data:
+  redis-data:
