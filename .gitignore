@@ -1,0 +1,30 @@
+# 퀴즈 평문 정답 키: 절대 커밋하지 않는다 (key.enc만 커밋)
+quizzes/**/key.json
+
+# 에이전트 작업 상태
+.omc/
+.claude/settings.local.json
+
+# 환경 변수
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Java / Gradle
+.gradle/
+build/
+out/
+*.class
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

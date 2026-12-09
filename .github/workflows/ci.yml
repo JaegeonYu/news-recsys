@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 퀴즈 도구 테스트
+        run: python3 -m unittest discover -s tools/quiz -p 'test_*.py' -v
+
+      - name: 퀴즈 파일 점검 (평문 정답 금지, quiz.md와 key.enc 짝 맞춤)
+        run: |
+          set -e
+          if git ls-files | grep -E '^quizzes/.*/key\.json$'; then
+            echo "평문 정답 키(key.json)가 커밋되어 있습니다"; exit 1
+          fi
+          for d in quizzes/*/; do
+            [ -d "$d" ] || continue
+            [ -f "${d}quiz.md" ] && [ -f "${d}key.enc" ] || { echo "${d}에 quiz.md와 key.enc가 모두 있어야 합니다"; exit 1; }
+          done
