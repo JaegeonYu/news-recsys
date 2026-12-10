@@ -1,0 +1,63 @@
+# 수집할 RSS·Atom 피드. 수집할 때마다 sources 테이블에 반영된다 (url 기준, 없으면 추가).
+# 끄려면 DB에서 sources.enabled = false. 이 파일에서 지워도 DB 행은 남는다.
+# lang: 피드에 언어 정보가 없을 때 쓰는 기본값
+
+[[feeds]]
+name = "Cloudflare Blog"
+url = "https://blog.cloudflare.com/rss/"
+lang = "en"
+
+[[feeds]]
+name = "GitHub Blog"
+url = "https://github.blog/feed/"
+lang = "en"
+
+[[feeds]]
+name = "Netflix TechBlog"
+url = "https://netflixtechblog.com/feed"
+lang = "en"
+
+[[feeds]]
+name = "Martin Fowler"
+url = "https://martinfowler.com/feed.atom"
+lang = "en"
+
+[[feeds]]
+name = "Julia Evans"
+url = "https://jvns.ca/atom.xml"
+lang = "en"
+
+[[feeds]]
+name = "Simon Willison"
+url = "https://simonwillison.net/atom/everything/"
+lang = "en"
+
+[[feeds]]
+name = "Dan Luu"
+url = "https://danluu.com/atom.xml"
+lang = "en"
+
+[[feeds]]
+name = "카카오 기술블로그"
+url = "https://tech.kakao.com/feed/"
+lang = "ko"
+
+[[feeds]]
+name = "토스 기술블로그"
+url = "https://toss.tech/rss.xml"
+lang = "ko"
+
+[[feeds]]
+name = "네이버 D2"
+url = "https://d2.naver.com/d2.atom"
+lang = "ko"
+
+[[feeds]]
+name = "LY Corporation 기술블로그"
+url = "https://techblog.lycorp.co.jp/ko/feed/index.xml"
+lang = "ko"
+
+[[feeds]]
+name = "당근 테크 블로그"
+url = "https://medium.com/feed/daangn"
+lang = "ko"

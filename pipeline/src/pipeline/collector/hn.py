@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 import httpx
 
 from .models import Article
+from .urls import clean_url
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ def to_article(item: dict | None) -> Article | None:
     title = (item.get("title") or "").strip()
     if not title:
         return None
-    url = item.get("url") or ITEM_PAGE.format(id=item["id"])
+    url = clean_url(item.get("url") or ITEM_PAGE.format(id=item["id"]))
     published_at = datetime.fromtimestamp(item["time"], tz=UTC) if item.get("time") else None
     return Article(
         url=url,
