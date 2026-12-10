@@ -1,8 +1,9 @@
 name: news-recsys
 
-# 개발 환경: PostgreSQL(+pgvector), Redis, 스키마 마이그레이션(Flyway)
+# 개발 환경: PostgreSQL(+pgvector), Redis, 스키마 마이그레이션(Flyway), 수집기
 #   docker compose up -d --wait db redis
 #   docker compose run --rm migrate
+#   docker compose run --rm collector          # HN 수집 한 번 실행
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -48,6 +49,19 @@ services:
       - -password=${POSTGRES_PASSWORD:-recsys}
       - -connectRetries=10
       - migrate
+    restart: "no"
+
+  # 지금은 한 번 실행하고 끝난다. 주기 실행은 PR 04에서 붙인다.
+  collector:
+    build: ./pipeline
+    image: news-recsys-py
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-recsys}:${POSTGRES_PASSWORD:-recsys}@db:5432/${POSTGRES_DB:-recsys}
+      HN_TOP_LIMIT: ${HN_TOP_LIMIT:-100}
+    command: ["python", "-m", "pipeline.collector", "hn"]
     restart: "no"
 
 volumes:

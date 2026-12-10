@@ -53,6 +53,23 @@ jobs:
           fi
           echo "스키마 확인 완료"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: pipeline 테스트 (단위 + DB 연동)
+        working-directory: pipeline
+        env:
+          DATABASE_URL: postgresql://recsys:recsys@localhost:5432/recsys
+        run: |
+          pip install -e ".[test]"
+          pytest -v
+
+      - name: pipeline 이미지 빌드와 설치 확인
+        run: |
+          docker compose build collector
+          docker compose run --rm --no-deps collector python -c "import pipeline.collector.hn, pipeline.collector.store"
+
       - name: 실패 시 로그
         if: failure()
         run: docker compose logs --no-color
