@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 
 import httpx
+import pytest
 
 from pipeline.collector import hn
 
@@ -57,19 +58,24 @@ def fake_api(items: dict[int, dict | None], top: list[int], fail: set[int] = fro
     return client, calls
 
 
+async def no_sleep(_: float) -> None:
+    """재시도 대기를 건너뛴다."""
+
+
 def run(client: httpx.AsyncClient, limit: int):
     async def go():
         async with client:
-            return await hn.collect(client, limit=limit)
+            return await hn.collect(client, limit=limit, sleep=no_sleep)
     return asyncio.run(go())
 
 
 class TestCollect:
     def test_collects_only_valid_stories_and_isolates_failures(self):
         items = {1: story(1), 2: story(2), 3: story(3, type="job"), 4: None}
-        client, _ = fake_api(items, top=[1, 2, 3, 4], fail={2})
+        client, calls = fake_api(items, top=[1, 2, 3, 4], fail={2})
         articles = run(client, 10)
         assert [a.url for a in articles] == ["https://ex.com/1"]
+        assert calls.count("/v0/item/2.json") == 3  # 500은 재시도한 뒤 그 글만 건너뛴다
 
     def test_respects_limit(self):
         items = {i: story(i) for i in range(1, 6)}
@@ -78,12 +84,21 @@ class TestCollect:
         assert [a.title for a in articles] == ["Story 1", "Story 2"]
         assert sum("/item/" in c for c in calls) == 2
 
+    def test_all_items_failing_raises(self):
+        client, _ = fake_api({1: story(1), 2: story(2)}, top=[1, 2], fail={1, 2})
+        with pytest.raises(hn.HNUnavailable):  # 전부 실패하면 성공으로 기록되지 않게 예외로 올린다
+            run(client, 10)
+
     def test_top_list_failure_raises(self):
+        calls = []
+
         def handler(req):
+            calls.append(req.url.path)
             return httpx.Response(503)
         client = httpx.AsyncClient(base_url=hn.API_BASE, transport=httpx.MockTransport(handler))
         try:
             run(client, 10)
         except httpx.HTTPStatusError:
+            assert len(calls) == 3  # 재시도를 다 쓴 뒤에 실패한다
             return
         raise AssertionError("ID 목록 조회 실패는 예외로 올라와야 한다")
