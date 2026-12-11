@@ -64,6 +64,10 @@ def test_bundled_feed_list_is_valid():
     assert all(f.url.startswith("https://") and f.lang in ("ko", "en") for f in feeds)
 
 
+async def no_sleep(_: float) -> None:
+    """재시도 대기를 건너뛴다."""
+
+
 def test_collect_isolates_failing_feeds():
     good = rss.Feed("good", "https://good.test/feed")
     down = rss.Feed("down", "https://down.test/feed")
@@ -78,7 +82,7 @@ def test_collect_isolates_failing_feeds():
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            return await rss.collect(client, [good, down, junk])
+            return await rss.collect(client, [good, down, junk], sleep=no_sleep)
 
     results = {r.feed.name: r for r in asyncio.run(go())}
     assert results["good"].error is None and len(results["good"].articles) == 1

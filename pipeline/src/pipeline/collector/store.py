@@ -81,5 +81,28 @@ def enabled_sources(conn: psycopg.Connection, type_: str) -> list[tuple[int, str
     ).fetchall()
 
 
+ERROR_MAX = 500
+
+
 def mark_fetched(conn: psycopg.Connection, source_id: int) -> None:
-    conn.execute("UPDATE sources SET last_fetched_at = now() WHERE id = %s", (source_id,))
+    """수집 성공. 연속 실패 횟수와 마지막 오류를 지운다."""
+    conn.execute(
+        """
+        UPDATE sources
+        SET last_fetched_at = now(), consecutive_failures = 0, last_error = NULL
+        WHERE id = %s
+        """,
+        (source_id,),
+    )
+
+
+def mark_failed(conn: psycopg.Connection, source_id: int, error: str) -> None:
+    """수집 실패. 연속 실패 횟수를 1 늘리고 오류 메시지(앞 ERROR_MAX자)를 남긴다. last_fetched_at은 그대로 둔다."""
+    conn.execute(
+        """
+        UPDATE sources
+        SET consecutive_failures = consecutive_failures + 1, last_error = %s, last_error_at = now()
+        WHERE id = %s
+        """,
+        (error[:ERROR_MAX], source_id),
+    )

@@ -12,4 +12,4 @@ COPY src ./src
 RUN pip install . && useradd --system --uid 10001 app
 USER app
 
-CMD ["python", "-m", "pipeline.collector", "all"]
+CMD ["python", "-m", "pipeline.collector", "schedule"]

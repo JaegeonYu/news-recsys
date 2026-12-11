@@ -56,6 +56,19 @@ def test_mark_fetched(conn):
     assert count(conn, "select last_fetched_at is not null from sources where id = %s", src) is True
 
 
+def test_failures_are_counted_and_reset_on_success(conn):
+    src = store.ensure_source(conn, "rss", "Feed", unique_url("src"))
+    store.mark_failed(conn, src, "ConnectError: down")
+    store.mark_failed(conn, src, "x" * 1000)
+    row = conn.execute("select consecutive_failures, length(last_error), last_error_at is not null, last_fetched_at "
+                       "from sources where id = %s", (src,)).fetchone()
+    assert row == (2, store.ERROR_MAX, True, None)  # 실패는 last_fetched_at을 바꾸지 않는다
+
+    store.mark_fetched(conn, src)
+    row = conn.execute("select consecutive_failures, last_error from sources where id = %s", (src,)).fetchone()
+    assert row == (0, None)
+
+
 def test_url_variants_are_one_article(conn):
     src = store.ensure_source(conn, "hn", "HN", unique_url("src"))
     base = unique_url("v")

@@ -1,6 +1,7 @@
 """RSS·Atom 수집: 피드 목록 → 피드별 조회·파싱 → Article.
 
-피드 하나가 실패해도(접속 실패, 4xx/5xx, 깨진 XML) 나머지 피드는 계속 수집한다.
+일시적인 실패(전송 오류, 429, 5xx)는 retry.get이 몇 번 더 시도한다.
+피드 하나가 끝내 실패해도(접속 실패, 4xx/5xx, 깨진 XML) 나머지 피드는 계속 수집한다.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from importlib import resources
 import feedparser
 import httpx
 
+from . import retry
 from .models import Article
 from .urls import clean_url
 
@@ -117,10 +119,9 @@ def parse_feed(content: bytes, feed: Feed) -> list[Article]:
     return articles
 
 
-async def fetch_feed(client: httpx.AsyncClient, feed: Feed) -> FeedResult:
+async def fetch_feed(client: httpx.AsyncClient, feed: Feed, sleep: retry.Sleep = asyncio.sleep) -> FeedResult:
     try:
-        resp = await client.get(feed.url)
-        resp.raise_for_status()
+        resp = await retry.get(client, feed.url, sleep=sleep)
         return FeedResult(feed, parse_feed(resp.content, feed))
     except Exception as e:  # noqa: BLE001 - 어떤 오류든 이 피드 하나의 실패로 가둔다
         # 시간 초과 같은 일부 예외는 메시지가 비어 있어서 예외 이름을 함께 남긴다
@@ -129,12 +130,13 @@ async def fetch_feed(client: httpx.AsyncClient, feed: Feed) -> FeedResult:
         return FeedResult(feed, error=error)
 
 
-async def collect(client: httpx.AsyncClient, feeds: list[Feed], concurrency: int = DEFAULT_CONCURRENCY) -> list[FeedResult]:
+async def collect(client: httpx.AsyncClient, feeds: list[Feed], concurrency: int = DEFAULT_CONCURRENCY,
+                  sleep: retry.Sleep = asyncio.sleep) -> list[FeedResult]:
     sem = asyncio.Semaphore(concurrency)
 
     async def one(feed: Feed) -> FeedResult:
         async with sem:
-            return await fetch_feed(client, feed)
+            return await fetch_feed(client, feed, sleep)
 
     return list(await asyncio.gather(*(one(f) for f in feeds)))
 
