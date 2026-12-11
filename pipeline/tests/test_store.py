@@ -54,3 +54,35 @@ def test_mark_fetched(conn):
     src = store.ensure_source(conn, "hn", "HN", unique_url("src"))
     store.mark_fetched(conn, src)
     assert count(conn, "select last_fetched_at is not null from sources where id = %s", src) is True
+
+
+def test_url_variants_are_one_article(conn):
+    src = store.ensure_source(conn, "hn", "HN", unique_url("src"))
+    base = unique_url("v")
+    variants = [base, base + "/", base + "?utm_source=x", base.replace("https://", "http://www.")]
+    result = store.save_articles(conn, src, [Article(url=u, title="T") for u in variants])
+    assert (result.inserted, result.updated) == (1, 3)
+    assert count(conn, "select count(*) from articles where url_hash = %s", url_hash(base)) == 1
+
+
+def test_later_source_fills_missing_fields_but_keeps_existing(conn):
+    hn_src = store.ensure_source(conn, "hn", "HN", unique_url("src"))
+    rss_src = store.ensure_source(conn, "rss", "Blog", unique_url("src"))
+    url = unique_url("c")
+    store.save_articles(conn, hn_src, [Article(url=url, title="HN title", hn_score=3)])
+    store.save_articles(conn, rss_src, [Article(url=url, title="RSS title", summary="요약", lang="ko")])
+    store.save_articles(conn, rss_src, [Article(url=url, title="RSS title", summary="다른 요약", lang="en")])
+    row = conn.execute(
+        "select source_id, title, summary, lang, hn_score from articles where url_hash = %s", (url_hash(url),)
+    ).fetchone()
+    assert row == (hn_src, "HN title", "요약", "ko", 3)
+
+
+def test_sync_rss_sources_keeps_disabled(conn):
+    url = unique_url("feed")
+    store.sync_rss_sources(conn, [("Blog", url)])
+    conn.execute("update sources set enabled = false where url = %s", (url,))
+    store.sync_rss_sources(conn, [("Blog renamed", url)])
+    row = conn.execute("select name, enabled, type from sources where url = %s", (url,)).fetchone()
+    assert row == ("Blog renamed", False, "rss")
+    assert url not in [u for _, _, u in store.enabled_sources(conn, "rss")]

@@ -68,7 +68,7 @@ jobs:
       - name: pipeline 이미지 빌드와 설치 확인
         run: |
           docker compose build collector
-          docker compose run --rm --no-deps collector python -c "import pipeline.collector.hn, pipeline.collector.store"
+          docker compose run --rm --no-deps collector python -c "import pipeline.collector.hn, pipeline.collector.rss, pipeline.collector.store; print(len(pipeline.collector.rss.load_feeds()))"
 
       - name: 실패 시 로그
         if: failure()

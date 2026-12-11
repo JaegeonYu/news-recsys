@@ -3,7 +3,7 @@ name: news-recsys
 # 개발 환경: PostgreSQL(+pgvector), Redis, 스키마 마이그레이션(Flyway), 수집기
 #   docker compose up -d --wait db redis
 #   docker compose run --rm migrate
-#   docker compose run --rm collector          # HN 수집 한 번 실행
+#   docker compose run --rm collector          # HN + RSS 수집 한 번 실행
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -61,7 +61,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-recsys}:${POSTGRES_PASSWORD:-recsys}@db:5432/${POSTGRES_DB:-recsys}
       HN_TOP_LIMIT: ${HN_TOP_LIMIT:-100}
-    command: ["python", "-m", "pipeline.collector", "hn"]
+    command: ["python", "-m", "pipeline.collector", "all"]
     restart: "no"
 
 volumes:
