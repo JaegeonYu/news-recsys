@@ -3,7 +3,8 @@ name: news-recsys
 # 개발 환경: PostgreSQL(+pgvector), Redis, 스키마 마이그레이션(Flyway), 수집기
 #   docker compose up -d --wait db redis
 #   docker compose run --rm migrate
-#   docker compose run --rm collector          # HN + RSS 수집 한 번 실행
+#   docker compose up -d collector             # 주기 수집 시작 (HN 15분, RSS 60분마다)
+#   docker compose run --rm collector python -m pipeline.collector all   # 한 번만 수집
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -51,7 +52,7 @@ services:
       - migrate
     restart: "no"
 
-  # 지금은 한 번 실행하고 끝난다. 주기 실행은 PR 04에서 붙인다.
+  # 멈출 때까지 주기적으로 수집한다 (APScheduler). 간격은 HN_INTERVAL_MINUTES, RSS_INTERVAL_MINUTES.
   collector:
     build: ./pipeline
     image: news-recsys-py
@@ -61,8 +62,13 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-recsys}:${POSTGRES_PASSWORD:-recsys}@db:5432/${POSTGRES_DB:-recsys}
       HN_TOP_LIMIT: ${HN_TOP_LIMIT:-100}
-    command: ["python", "-m", "pipeline.collector", "all"]
-    restart: "no"
+      HN_INTERVAL_MINUTES: ${HN_INTERVAL_MINUTES:-15}
+      RSS_INTERVAL_MINUTES: ${RSS_INTERVAL_MINUTES:-60}
+    command: ["python", "-m", "pipeline.collector", "schedule"]
+    # 프로세스가 죽으면 다시 띄운다. docker compose stop으로 멈춘 것은 다시 띄우지 않는다.
+    restart: unless-stopped
+    # 종료 신호를 받으면 실행 중인 수집을 최대 20초 기다린 뒤 나간다 (scheduler.SHUTDOWN_TIMEOUT_SECONDS).
+    stop_grace_period: 30s
 
 volumes:
   db-data:

@@ -68,7 +68,22 @@ jobs:
       - name: pipeline 이미지 빌드와 설치 확인
         run: |
           docker compose build collector
-          docker compose run --rm --no-deps collector python -c "import pipeline.collector.hn, pipeline.collector.rss, pipeline.collector.store; print(len(pipeline.collector.rss.load_feeds()))"
+          docker compose run --rm --no-deps collector python -c "import pipeline.collector.hn, pipeline.collector.rss, pipeline.collector.store, pipeline.collector.scheduler; print(len(pipeline.collector.rss.load_feeds()))"
+
+      - name: 주기 수집 컨테이너 기동과 정상 종료 확인
+        env:
+          HN_TOP_LIMIT: "3"
+        run: |
+          set -e
+          docker compose up -d collector
+          # 외부 사이트 응답에 기대지 않는다: 스케줄러가 작업을 등록했는지만 보고, 종료 신호에 깔끔히 멈추는지 본다
+          for i in $(seq 30); do docker compose logs collector | grep -q "rss 수집: 60분마다" && break; sleep 1; done
+          docker compose logs collector | grep -q "rss 수집: 60분마다"
+          docker compose stop collector
+          docker compose logs collector | grep -q "종료 신호(SIGTERM)"
+          cid="$(docker compose ps -aq collector)"
+          [ "$(docker inspect -f '{{.State.ExitCode}}' "$cid")" = "0" ]
+          [ "$(docker inspect -f '{{.RestartCount}}' "$cid")" = "0" ] || { echo "수집기가 죽었다가 다시 떴습니다"; exit 1; }
 
       - name: 실패 시 로그
         if: failure()

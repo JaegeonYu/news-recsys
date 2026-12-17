@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 import httpx
 
+from . import retry
 from .models import Article
 from .urls import clean_url
 
@@ -46,36 +47,45 @@ def to_article(item: dict | None) -> Article | None:
     )
 
 
-async def fetch_top_ids(client: httpx.AsyncClient) -> list[int]:
-    resp = await client.get("/topstories.json")
-    resp.raise_for_status()
+class HNUnavailable(Exception):
+    """ID 목록은 받았지만 아이템 조회가 모두 실패했다."""
+
+
+async def fetch_top_ids(client: httpx.AsyncClient, sleep: retry.Sleep = asyncio.sleep) -> list[int]:
+    resp = await retry.get(client, "/topstories.json", sleep=sleep)
     return resp.json()
 
 
-async def fetch_item(client: httpx.AsyncClient, item_id: int) -> dict | None:
-    resp = await client.get(f"/item/{item_id}.json")
-    resp.raise_for_status()
+async def fetch_item(client: httpx.AsyncClient, item_id: int, sleep: retry.Sleep = asyncio.sleep) -> dict | None:
+    resp = await retry.get(client, f"/item/{item_id}.json", sleep=sleep)
     return resp.json()
 
 
-async def collect(client: httpx.AsyncClient, limit: int, concurrency: int = DEFAULT_CONCURRENCY) -> list[Article]:
+async def collect(client: httpx.AsyncClient, limit: int, concurrency: int = DEFAULT_CONCURRENCY,
+                  sleep: retry.Sleep = asyncio.sleep) -> list[Article]:
     """인기글 상위 limit개를 조회해 Article 목록을 돌려준다.
 
-    ID 목록 조회가 실패하면 예외를 그대로 올린다 (이번 수집 전체 실패).
+    요청마다 일시적인 실패(전송 오류, 429, 5xx)는 retry.get이 몇 번 더 시도한다.
+    ID 목록 조회가 끝내 실패하면 예외를 그대로 올린다 (이번 수집 전체 실패).
     글 하나의 조회가 실패하면 그 글만 건너뛰고 나머지는 계속한다.
+    다만 조회한 글이 모두 실패하면 HN 장애로 보고 예외를 올린다 (출처 실패로 기록되도록).
     """
-    ids = (await fetch_top_ids(client))[:limit]
+    ids = (await fetch_top_ids(client, sleep))[:limit]
     sem = asyncio.Semaphore(concurrency)
 
     async def one(item_id: int) -> Article | None:
         async with sem:
             try:
-                return to_article(await fetch_item(client, item_id))
+                return to_article(await fetch_item(client, item_id, sleep))
             except (httpx.HTTPError, ValueError) as e:
                 log.warning("HN 아이템 %s 조회 실패: %s", item_id, e)
+                failed.append(item_id)
                 return None
 
+    failed: list[int] = []
     results = await asyncio.gather(*(one(i) for i in ids))
+    if ids and len(failed) == len(ids):
+        raise HNUnavailable(f"HN 아이템 {len(ids)}개 조회가 모두 실패했습니다")
     return [a for a in results if a is not None]
 
 
